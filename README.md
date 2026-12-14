@@ -3,7 +3,7 @@
 [![Latest Release](https://img.shields.io/github/v/release/BI7KHI/inventree-customapp?display_name=tag&sort=semver)](https://github.com/BI7KHI/inventree-customapp/releases/latest)
 [![Field Style](https://img.shields.io/badge/pre--release-1.3.0--field-F2E900?labelColor=11130F)](https://github.com/BI7KHI/inventree-customapp/releases/tag/v1.3.0-field)
 [![Android](https://img.shields.io/badge/Android-8.0%2B-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
-[![InvenTree API](https://img.shields.io/badge/InvenTree-1.5.x%20%2F%20API%20530-146B54)](https://inventree.org)
+[![InvenTree API](https://img.shields.io/badge/InvenTree-1.7.x%20%2F%20API%20570-146B54)](https://inventree.org)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 面向 InvenTree 的原生 Android 客户端，使用 Kotlin、Jetpack Compose、Material 3 实现。直接调用 InvenTree REST API，库存、库位、零件、账户数据与网页端实时一致。
@@ -166,7 +166,11 @@ BLE 打印页的布局对齐网页端 40×30mm 标签：
 - 标题栏、信息区、二维码、底栏、外边框；
 - 库存：名称 / IPN / 批号 / 数量 / 序列号 / 二维码；
 - 零件：名称 / IPN / 描述 / 分类 / 库存 / 二维码；
-- 库位：名称 / 描述 / 上级 / 库存项数 / 二维码。
+- 库位：名称 / 描述 / 上级 / 库存项数 / 二维码；
+- 内置「标准版 / 紧凑版 / 大字版」三种排布，打印页一键切换并记住上次选择；
+- 任意版式可「另存当前」为命名预设，支持多套自定义版式、重命名和删除；
+- 旧版本保存的单一设计会在首次打开时自动迁移为自定义版式；
+- 切换版式时预览使用淡入 + 缩放过渡，打印参数修改后自动保存。
 
 ### 原生标签设计器
 
@@ -176,7 +180,8 @@ BLE 打印页的布局对齐网页端 40×30mm 标签：
 - 字号、粗体、对齐、二维码尺寸、元素显隐；
 - 添加/删除文本、二维码、分隔线；
 - 纸张宽高 25–70mm × 15–60mm、外边框开关；
-- 每个模板（库存/零件/库位）独立保存到本机；
+- 每个模板（库存/零件/库位）内置 3 种排布，并可保存任意多套自定义版式到本机；
+- 设计器内可切换版式、另存为新版式；切换或返回时会提示未保存修改；
 - 打印页右上角和“编辑版式”可直接进入设计器，保存返回后立即刷新预览。
 
 ## 已有功能

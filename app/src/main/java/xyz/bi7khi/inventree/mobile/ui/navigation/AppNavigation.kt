@@ -376,24 +376,28 @@ fun MainNavigation(
                     typeKey = type,
                     itemId = id,
                     onBack = { nav.popBackStack() },
-                    onEditDesign = {
-                        nav.navigate("label-editor/$type?id=${id ?: -1}")
+                    onEditDesign = { presetId ->
+                        val preset = presetId?.let { Uri.encode(it) }.orEmpty()
+                        nav.navigate("label-editor/$type?id=${id ?: -1}&preset=$preset")
                     },
                 )
             }
             composable(
-                route = "label-editor/{type}?id={id}",
+                route = "label-editor/{type}?id={id}&preset={preset}",
                 arguments = listOf(
                     navArgument("type") { type = NavType.StringType },
                     navArgument("id") { type = NavType.IntType; defaultValue = -1 },
+                    navArgument("preset") { type = NavType.StringType; defaultValue = "" },
                 ),
             ) { entry ->
                 val type = entry.arguments?.getString("type") ?: "stock"
                 val id = entry.arguments?.getInt("id")?.takeIf { it > 0 }
+                val presetId = entry.arguments?.getString("preset")?.takeIf { it.isNotBlank() }
                 LabelEditorScreen(
                     repository = repository,
                     typeKey = type,
                     itemId = id,
+                    presetId = presetId,
                     onBack = { nav.popBackStack() },
                 )
             }

@@ -285,7 +285,7 @@ fun MoreScreen(
                     TextButton(onClick = onOpenLabelDesigner) { Text("打开") }
                 }
                 Text(
-                    "可在打印界面临时调整版式；设计器支持拖动文本、二维码与分隔线，并保存到本机。",
+                    "打印页可切换内置/自定义版式；设计器支持拖动文本、二维码与分隔线，并保存多套版式到本机。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

@@ -37,6 +37,28 @@ class LabelRenderingTest {
     }
 
     @Test
+    fun everyBuiltInPresetRendersVisibleContent() {
+        LabelTemplateType.entries.forEach { type ->
+            DefaultLabelDesigns.builtInPresets(type).forEach { preset ->
+                val bitmap = LabelRenderer.render(
+                    preset.design,
+                    LabelRenderer.sampleValues(type),
+                    203,
+                )
+                val pixels = IntArray(bitmap.width * bitmap.height)
+                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                val black = pixels.count {
+                    Color.red(it) < 80 && Color.green(it) < 80 && Color.blue(it) < 80
+                }
+                assertTrue(
+                    "${preset.id} should render visible content, got $black pixels",
+                    black > 800,
+                )
+            }
+        }
+    }
+
+    @Test
     fun offsetMovesRenderedLabelContent() {
         val design = DefaultLabelDesigns.forType(LabelTemplateType.STOCK)
         val values = LabelRenderer.sampleValues(LabelTemplateType.STOCK)

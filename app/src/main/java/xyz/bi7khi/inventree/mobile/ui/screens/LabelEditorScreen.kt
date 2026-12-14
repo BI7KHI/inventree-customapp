@@ -1,5 +1,6 @@
 package xyz.bi7khi.inventree.mobile.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,15 +24,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.outlined.FormatAlignRight
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FormatAlignCenter
-import androidx.compose.material.icons.outlined.FormatAlignLeft
-import androidx.compose.material.icons.outlined.FormatAlignRight
+import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.QrCode2
+import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,19 +46,20 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,13 +81,17 @@ import xyz.bi7khi.inventree.mobile.data.label.LabelDesign
 import xyz.bi7khi.inventree.mobile.data.label.LabelDesignStore
 import xyz.bi7khi.inventree.mobile.data.label.LabelElement
 import xyz.bi7khi.inventree.mobile.data.label.LabelElementType
+import xyz.bi7khi.inventree.mobile.data.label.LabelPreset
 import xyz.bi7khi.inventree.mobile.data.label.LabelRenderer
 import xyz.bi7khi.inventree.mobile.data.label.LabelTemplateType
 import xyz.bi7khi.inventree.mobile.data.label.loadLabelDocument
 import xyz.bi7khi.inventree.mobile.ui.StatusBarIcons
 import xyz.bi7khi.inventree.mobile.ui.components.AppCard
+import xyz.bi7khi.inventree.mobile.ui.components.ErrorState
 import xyz.bi7khi.inventree.mobile.ui.components.FieldTopBar
 import xyz.bi7khi.inventree.mobile.ui.components.FullScreenLoading
+import xyz.bi7khi.inventree.mobile.ui.components.LabelPresetSheet
+import xyz.bi7khi.inventree.mobile.ui.components.SavePresetDialog
 import xyz.bi7khi.inventree.mobile.ui.components.SectionHeader
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -92,6 +100,7 @@ fun LabelEditorScreen(
     repository: InvenTreeRepository,
     typeKey: String,
     itemId: Int?,
+    presetId: String? = null,
     onBack: () -> Unit,
 ) {
     StatusBarIcons(lightIcons = false)
@@ -99,25 +108,58 @@ fun LabelEditorScreen(
     val type = remember(typeKey) { LabelTemplateType.fromKey(typeKey) }
     val store = remember { LabelDesignStore(context) }
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    var presets by remember { mutableStateOf<List<LabelPreset>>(emptyList()) }
+    var editingPresetId by remember { mutableStateOf<String?>(null) }
     var design by remember { mutableStateOf<LabelDesign?>(null) }
+    var originalDesign by remember { mutableStateOf<LabelDesign?>(null) }
     var values by remember { mutableStateOf(LabelRenderer.sampleValues(type)) }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reloadTick by remember { mutableIntStateOf(0) }
+    var showPresetSheet by remember { mutableStateOf(false) }
+    var showSaveAs by remember { mutableStateOf(false) }
+    var saveAsAndExit by remember { mutableStateOf(false) }
+    var pendingSwitch by remember { mutableStateOf<LabelPreset?>(null) }
+    var showDiscard by remember { mutableStateOf(false) }
 
-    LaunchedEffect(type, itemId) {
-        design = store.load(type)
-        selectedId = design?.elements?.firstOrNull()?.id
-        runCatching { repository.loadLabelDocument(type, itemId) }
-            .onSuccess { values = it.values }
+    LaunchedEffect(type, itemId, presetId, reloadTick) {
+        runCatching {
+            val list = store.loadPresets(type)
+            val preset = list.firstOrNull { it.id == presetId } ?: store.loadActivePreset(type)
+            val doc = runCatching { repository.loadLabelDocument(type, itemId) }.getOrNull()
+            Triple(list, preset, doc)
+        }.onSuccess { (list, preset, doc) ->
+            presets = list
+            editingPresetId = preset.id
+            design = preset.design
+            originalDesign = preset.design
+            selectedId = preset.design.elements.firstOrNull()?.id
+            doc?.let { values = it.values }
+        }.onFailure { error = it.toUserMessage() }
     }
 
     if (design == null) {
-        FullScreenLoading("正在加载标签设计…")
+        if (error != null) {
+            ErrorState(
+                error!!,
+                modifier = Modifier.fillMaxSize(),
+                onRetry = {
+                    error = null
+                    reloadTick++
+                },
+            )
+        } else {
+            FullScreenLoading("正在加载标签设计…")
+        }
         return
     }
     val current = design!!
     val currentDesign by rememberUpdatedState(current)
+    val editingPreset = presets.firstOrNull { it.id == editingPresetId }
+    val isBuiltIn = editingPreset?.builtIn != false
+    val dirty = originalDesign != null && current != originalDesign
     val selected = current.elements.firstOrNull { it.id == selectedId }
     val bitmap = remember(current, values) {
         LabelRenderer.render(current, values, 203)
@@ -136,26 +178,89 @@ fun LabelEditorScreen(
         selectedId = element.id
     }
 
+    fun switchTo(preset: LabelPreset) {
+        editingPresetId = preset.id
+        design = preset.design
+        originalDesign = preset.design
+        selectedId = preset.design.elements.firstOrNull()?.id
+        scope.launch { runCatching { store.setActivePreset(type, preset.id) } }
+    }
+
+    fun saveDesign(
+        createCopy: Boolean,
+        name: String? = null,
+        afterSave: (LabelPreset) -> Unit = {},
+    ) {
+        val snapshot = design ?: return
+        val existing = presets.firstOrNull { it.id == editingPresetId }
+        scope.launch {
+            saving = true
+            error = null
+            runCatching {
+                if (createCopy || existing == null || existing.builtIn) {
+                    store.createPreset(
+                        type = type,
+                        name = name ?: "${existing?.name ?: "我的版式"} 副本",
+                        design = snapshot,
+                    )
+                } else {
+                    store.updatePreset(type, existing.id, snapshot, existing.name)
+                }
+            }.onSuccess { saved ->
+                editingPresetId = saved.id
+                presets = runCatching { store.loadPresets(type) }.getOrElse {
+                    if (presets.any { it.id == saved.id }) {
+                        presets.map { if (it.id == saved.id) saved else it }
+                    } else {
+                        presets + saved
+                    }
+                }
+                originalDesign = snapshot
+                snackbar.showSnackbar(
+                    if (createCopy) "已另存为「${saved.name}」" else "版式已保存",
+                )
+                afterSave(saved)
+            }.onFailure { error = it.toUserMessage() }
+            saving = false
+        }
+    }
+
+    fun requestSave() {
+        val existing = presets.firstOrNull { it.id == editingPresetId }
+        if (existing == null || existing.builtIn) {
+            saveAsAndExit = true
+            showSaveAs = true
+        } else {
+            saveDesign(createCopy = false, afterSave = { onBack() })
+        }
+    }
+
+    BackHandler(enabled = dirty) {
+        showDiscard = true
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             FieldTopBar(
                 title = "标签设计器",
-                subtitle = "${type.displayName} · 拖动预览中的元素调整位置",
+                subtitle = buildString {
+                    append(type.displayName)
+                    append(" · ")
+                    append(editingPreset?.name ?: "新版式")
+                    if (dirty) append(" · 未保存")
+                },
                 code = "LABEL // DESIGN",
-                onBack = onBack,
+                onBack = {
+                    if (dirty) showDiscard = true else onBack()
+                },
                 actions = {
+                    IconButton(onClick = { showPresetSheet = true }) {
+                        Icon(Icons.Outlined.Layers, contentDescription = "切换版式")
+                    }
                     IconButton(
-                        onClick = {
-                            scope.launch {
-                                saving = true
-                                error = null
-                                runCatching { store.save(type, current) }
-                                    .onSuccess { onBack() }
-                                    .onFailure { error = it.toUserMessage() }
-                                saving = false
-                            }
-                        },
+                        onClick = { requestSave() },
                         enabled = !saving,
                     ) {
                         if (saving) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -231,6 +336,13 @@ fun LabelEditorScreen(
                 Text(
                     if (itemId != null) "预览数据来自服务器当前记录" else "预览使用示例数据；从详情页打印时使用真实数据",
                     style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${editingPreset?.name ?: "新版式"} · ${current.widthMm.toInt()} × ${current.heightMm.toInt()} mm" +
+                        if (isBuiltIn) " · 内置版式（保存时创建副本）" else "",
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -366,17 +478,23 @@ fun LabelEditorScreen(
                                 onCheckedChange = { value -> updateElement { it.copy(bold = value) } },
                             )
                         }
-                        Text("对齐", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "对齐",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(
-                                "left" to Icons.Outlined.FormatAlignLeft,
+                                "left" to Icons.AutoMirrored.Outlined.FormatAlignLeft,
                                 "center" to Icons.Outlined.FormatAlignCenter,
-                                "right" to Icons.Outlined.FormatAlignRight,
+                                "right" to Icons.AutoMirrored.Outlined.FormatAlignRight,
                             ).forEach { (align, icon) ->
                                 FilterChip(
                                     selected = selected.align == align,
                                     onClick = { updateElement { it.copy(align = align) } },
-                                    label = { Icon(icon, contentDescription = align, modifier = Modifier.size(16.dp)) },
+                                    label = {
+                                        Icon(icon, contentDescription = align, modifier = Modifier.size(16.dp))
+                                    },
                                 )
                             }
                         }
@@ -384,7 +502,12 @@ fun LabelEditorScreen(
                     if (selected.type == LabelElementType.QR) {
                         SliderRow("二维码尺寸", selected.width * current.widthMm, 8f..30f, "mm") { mm ->
                             val fraction = (mm / current.widthMm).coerceIn(0.15f, 0.8f)
-                            updateElement { it.copy(width = fraction, height = fraction * current.widthMm / current.heightMm) }
+                            updateElement {
+                                it.copy(
+                                    width = fraction,
+                                    height = fraction * current.widthMm / current.heightMm,
+                                )
+                            }
                         }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -416,23 +539,14 @@ fun LabelEditorScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(
                     onClick = {
-                        val defaults = DefaultLabelDesigns.forType(type)
-                        design = defaults
-                        selectedId = defaults.elements.firstOrNull()?.id
+                        val saved = editingPreset?.design ?: DefaultLabelDesigns.forType(type)
+                        design = saved
+                        selectedId = saved.elements.firstOrNull()?.id
                     },
                     modifier = Modifier.weight(1f),
-                ) { Text("恢复默认") }
+                ) { Text("恢复版式") }
                 Button(
-                    onClick = {
-                        scope.launch {
-                            saving = true
-                            error = null
-                            runCatching { store.save(type, current) }
-                                .onSuccess { onBack() }
-                                .onFailure { error = it.toUserMessage() }
-                            saving = false
-                        }
-                    },
+                    onClick = { requestSave() },
                     enabled = !saving,
                     modifier = Modifier.weight(1.4f),
                 ) {
@@ -440,8 +554,125 @@ fun LabelEditorScreen(
                     else Text("保存设计")
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = {
+                    saveAsAndExit = false
+                    showSaveAs = true
+                },
+                enabled = !saving,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("另存为新版式")
+            }
             Spacer(Modifier.height(20.dp))
         }
+    }
+
+    if (showPresetSheet) {
+        LabelPresetSheet(
+            presets = presets,
+            selectedId = editingPresetId,
+            onSelect = { preset ->
+                showPresetSheet = false
+                if (dirty) pendingSwitch = preset else switchTo(preset)
+            },
+            onSaveCurrent = {
+                showPresetSheet = false
+                saveAsAndExit = false
+                showSaveAs = true
+            },
+            onRename = { preset, name ->
+                scope.launch {
+                    runCatching { store.renamePreset(type, preset.id, name) }
+                        .onSuccess {
+                            presets = runCatching { store.loadPresets(type) }.getOrElse {
+                                presets.map {
+                                    if (it.id == preset.id) it.copy(name = name) else it
+                                }
+                            }
+                        }
+                        .onFailure { snackbar.showSnackbar(it.toUserMessage()) }
+                }
+            },
+            onDelete = { preset ->
+                scope.launch {
+                    runCatching { store.deletePreset(type, preset.id) }
+                        .onSuccess { deleted ->
+                            if (!deleted) return@onSuccess
+                            presets = runCatching { store.loadPresets(type) }.getOrElse {
+                                presets.filterNot { it.id == preset.id }
+                            }
+                            if (preset.id == editingPresetId) {
+                                val next = runCatching { store.loadActivePreset(type) }
+                                    .getOrElse { DefaultLabelDesigns.builtInPresets(type).first() }
+                                editingPresetId = next.id
+                                design = next.design
+                                originalDesign = next.design
+                                selectedId = next.design.elements.firstOrNull()?.id
+                            }
+                        }
+                        .onFailure { snackbar.showSnackbar(it.toUserMessage()) }
+                }
+            },
+            onDismiss = { showPresetSheet = false },
+        )
+    }
+
+    if (showSaveAs) {
+        val wasExit = saveAsAndExit
+        SavePresetDialog(
+            initialName = "${editingPreset?.name ?: "我的版式"} " +
+                if (wasExit) "自定义" else "副本",
+            title = if (wasExit) "保存为新版式" else "另存为新版式",
+            onConfirm = { name ->
+                showSaveAs = false
+                saveDesign(createCopy = true, name = name) {
+                    if (wasExit) onBack()
+                }
+            },
+            onDismiss = { showSaveAs = false },
+        )
+    }
+
+    pendingSwitch?.let { target ->
+        AlertDialog(
+            onDismissRequest = { pendingSwitch = null },
+            title = { Text("放弃未保存的修改？") },
+            text = { Text("切换到「${target.name}」会丢弃当前版式的修改。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingSwitch = null
+                        switchTo(target)
+                    },
+                ) { Text("放弃并切换", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingSwitch = null }) { Text("继续编辑") }
+            },
+        )
+    }
+
+    if (showDiscard) {
+        AlertDialog(
+            onDismissRequest = { showDiscard = false },
+            title = { Text("放弃修改？") },
+            text = { Text("当前版式有未保存的修改，返回后将丢失。") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscard = false
+                        onBack()
+                    },
+                ) { Text("放弃并返回", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscard = false }) { Text("继续编辑") }
+            },
+        )
     }
 }
 

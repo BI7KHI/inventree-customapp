@@ -7,12 +7,13 @@ Android 端把本地 `ble-label-printer` 插件的核心能力移植为原生 BL
 ```text
 详情页 → 打印标签页
   ├─ 加载对象数据 + 服务器条码
+  ├─ 选择标签版式（内置 3 种 / 自定义多套）
   ├─ LabelRenderer 渲染 40×30mm 位图（203/300 dpi）
   ├─ 扫描/连接 BLE 打印机
   └─ LabelProtocolEncoder → BLE GATT 分包写入
 ```
 
-打印页的「编辑版式」进入 `LabelEditorScreen`，保存后通过 Lifecycle ON_RESUME 自动刷新预览。
+打印页的「编辑版式」会带上当前版式 ID 进入 `LabelEditorScreen`，保存后通过 Lifecycle ON_RESUME 自动刷新预览。设计页也可切换版式、另存为新版式；未保存修改在切换或返回时会二次确认。旧版单一设计首次读取时自动迁移为自定义版式。
 
 水平正偏移在 `LabelRenderer` 中通过**左侧补白**实现：位图宽度会增加，标签整体右移，因此右侧二维码不会被裁切。负偏移向左移动。垂直偏移仍在固定标签高度内移动，超出上下边界的部分会被裁切。
 
